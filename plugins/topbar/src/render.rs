@@ -380,6 +380,7 @@ pub(crate) unsafe fn render_panel(args: &[String]) {
     let (mut screen_w, mut screen_h) = (1440.0f32, 900.0f32);
     let (mut t_given, mut lang_arg, mut open_row, mut upd, mut tpl, mut text) = (false, "en", None, "", 0usize, "Alt+Tab lists windows from this monitor only");
     let (mut tiled, mut del, mut hide, mut alignl, mut bar_size, mut opacity, mut accent) = (false, false, false, false, 1u8, 85u8, "blue");
+    let mut icon_size = 0u8; // `isize=0..3`: the bar's icon size
     let (mut dir_arg, mut mode_arg) = ("", "auto"); // `mode=light|dark|auto`: what the Appearance row shows (the picture itself is `light` or not)
     // the desktop's menu (`desk`): where the pointer is (DIPs) and what the desktop says its state is
     let (mut desk_at, mut desk_sort, mut desk_size, mut desk_auto, mut desk_shown) = ((400.0f32, 300.0f32), "name", "medium", true, true);
@@ -408,6 +409,7 @@ pub(crate) unsafe fn render_panel(args: &[String]) {
             Some(("tpl", v)) => tpl = v.parse().unwrap_or(0),
             Some(("text", v)) => text = Box::leak(v.to_string().into_boxed_str()),
             Some(("size", v)) => bar_size = v.parse().unwrap_or(1),
+            Some(("isize", v)) => icon_size = v.parse().unwrap_or(0),
             Some(("op", v)) => opacity = v.parse().unwrap_or(85),
             Some(("accent", v)) => accent = Box::leak(v.to_string().into_boxed_str()),
             Some(("dir", v)) => dir_arg = Box::leak(v.to_string().into_boxed_str()),
@@ -478,6 +480,7 @@ pub(crate) unsafe fn render_panel(args: &[String]) {
         i18n::style::set_style(style);
         i18n::style::set_side(side);
         i18n::style::set_bar_size(bar_size);
+        i18n::style::set_icon_size(icon_size);
         i18n::style::set_bar_opacity(opacity);
         i18n::style::set_autohide(hide);
         i18n::style::set_align_left(alignl);
@@ -519,6 +522,7 @@ pub(crate) unsafe fn render_panel(args: &[String]) {
         style,
         side,
         size: if what == "load" { bar_size } else { 1 },
+        icon: icon_size,
         align_left: false,
         start_left: false,
         screen: (screen_w, screen_h),

@@ -111,7 +111,8 @@ const SAVE: i32 = 450;
 const DELETE: i32 = 451;
 const LANG: i32 = 500;
 const SIDE: i32 = 600;
-const SIZE: i32 = 610;
+const SIZE: i32 = 610; // + a place in `style::BAR_SIZE_ORDER`
+const ICON_SIZE: i32 = 680; // + a place in `style::ICON_SIZE_ORDER`
 const APPEARANCE: i32 = 670; // + 0 light, 1 dark, 2 auto
 const BEHAVIOR: i32 = 620; // + a switch of `toggle`, below SWITCHES
 const SWITCHES: i32 = 12;
@@ -762,7 +763,8 @@ impl SettingsPanel {
                     title: "",
                     rows: vec![
                         R::Seg { base: SIDE, label: t!("Положение", "Position", ja: "位置", pt: "Posição", zh: "位置"), opts: sides.iter().map(|&s| side_name(s)).collect(), cur: sides.iter().position(|&s| s == side).unwrap_or(0) },
-                        R::Seg { base: SIZE, label: t!("Размер", "Size", ja: "サイズ", pt: "Tamanho", zh: "大小"), opts: (0..3).map(size_name).collect(), cur: usize::from(size.min(2)) },
+                        R::Seg { base: SIZE, label: t!("Размер", "Size", ja: "サイズ", pt: "Tamanho", zh: "大小"), opts: style::BAR_SIZE_ORDER.iter().map(|&n| size_name(n)).collect(), cur: style::BAR_SIZE_ORDER.iter().position(|&n| n == size).unwrap_or(3) },
+                        R::Seg { base: ICON_SIZE, label: t!("Размер значков", "Icon size", ja: "アイコンのサイズ", pt: "Tamanho dos ícones", zh: "图标大小"), opts: style::ICON_SIZE_ORDER.iter().map(|&n| icon_size_name(n)).collect(), cur: style::ICON_SIZE_ORDER.iter().position(|&n| n == style::icon_size()).unwrap_or(3) },
                     ],
                 },
                 Grp {
@@ -1115,11 +1117,24 @@ fn side_name(s: Side) -> &'static str {
     }
 }
 
+/// The bar's sizes by `style::bar_size`. What was "Small" is now "Big": the sizes under it are Small and Very small.
 fn size_name(n: u8) -> &'static str {
     match n {
-        0 => t!("Маленькая", "Small", ja: "小", pt: "Pequeno", zh: "小"),
+        0 => t!("Крупная", "Big", ja: "やや大", pt: "Grande", zh: "较大"),
         1 => t!("Обычная", "Normal", ja: "通常", pt: "Normal", zh: "正常"),
-        _ => t!("Большая", "Large", ja: "大", pt: "Grande", zh: "大"),
+        2 => t!("Огромная", "Large", ja: "特大", pt: "Muito grande", zh: "特大"),
+        3 => t!("Маленькая", "Small", ja: "小", pt: "Pequeno", zh: "小"),
+        _ => t!("Очень маленькая", "Very small", ja: "極小", pt: "Muito pequeno", zh: "极小"),
+    }
+}
+
+/// The icon sizes by `style::icon_size`.
+fn icon_size_name(n: u8) -> &'static str {
+    match n {
+        0 => t!("Обычные", "Normal", ja: "通常", pt: "Normal", zh: "正常"),
+        1 => t!("Крупные", "Big", ja: "やや大", pt: "Grandes", zh: "较大"),
+        2 => t!("Маленькие", "Small", ja: "小", pt: "Pequenos", zh: "小"),
+        _ => t!("Очень маленькие", "Very small", ja: "極小", pt: "Muito pequenos", zh: "极小"),
     }
 }
 
@@ -1369,8 +1384,12 @@ impl Content for SettingsPanel {
                 style::set_side([Side::Bottom, Side::Left, Side::Right][(i - SIDE) as usize]);
                 self.relook(cx);
             }
-            i if (SIZE..SIZE + 3).contains(&i) => {
-                style::set_bar_size((i - SIZE) as u8);
+            i if (SIZE..SIZE + i32::from(style::BAR_SIZES)).contains(&i) => {
+                style::set_bar_size(style::BAR_SIZE_ORDER[(i - SIZE) as usize]);
+                self.relook(cx);
+            }
+            i if (ICON_SIZE..ICON_SIZE + i32::from(style::ICON_SIZES)).contains(&i) => {
+                style::set_icon_size(style::ICON_SIZE_ORDER[(i - ICON_SIZE) as usize]);
                 self.relook(cx);
             }
             i if (BEHAVIOR..BEHAVIOR + SWITCHES).contains(&i) => self.toggle((i - BEHAVIOR) as usize, cx),

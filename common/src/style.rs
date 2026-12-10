@@ -875,7 +875,8 @@ pub fn save_themes(t: &[Theme]) {
 /// Everything the gear menu sets, back to how a fresh install looks (the saved templates stay).
 pub fn reset_all() {
     set_side(Side::Bottom);
-    set_bar_size(1);
+    set_bar_size(BAR_SIZE_NORMAL);
+    set_icon_size(ICON_SIZE_NORMAL);
     set_autohide(false);
     set_align_left(false);
     set_start_left(false);
@@ -968,13 +969,21 @@ fn size_file() -> Option<PathBuf> {
     crate::data_file("bar-size.txt")
 }
 
-static SIZE: AtomicU8 = AtomicU8::new(1);
+/// How many bar sizes there are. The numbers are what `bar-size.txt` has always held (0 was "Small", 1 "Normal", 2 "Large"), so
+/// a saved choice keeps its look: 0 is now called "Big", and the two new, smaller sizes come after the old ones.
+pub const BAR_SIZES: u8 = 5;
+/// The default size: "Normal".
+pub const BAR_SIZE_NORMAL: u8 = 1;
+/// The sizes from the smallest bar to the largest, as the settings page lists them: very small, small, big, normal, large.
+pub const BAR_SIZE_ORDER: [u8; BAR_SIZES as usize] = [4, 3, 0, 1, 2];
+
+static SIZE: AtomicU8 = AtomicU8::new(BAR_SIZE_NORMAL);
 static SIZE_AT: AtomicU64 = AtomicU64::new(0);
 
-/// Height class of the topbar: 0 small, 1 normal (default), 2 large. Re-read once a second.
+/// Height class of the topbar (see `BAR_SIZES`): 0 big, 1 normal (default), 2 large, 3 small, 4 very small. Re-read once a second.
 pub fn bar_size() -> u8 {
     if now_ms().saturating_sub(SIZE_AT.load(Relaxed)) > 1000 {
-        let v = size_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| s.trim().parse::<u8>().ok()).filter(|v| *v <= 2).unwrap_or(1);
+        let v = size_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| s.trim().parse::<u8>().ok()).filter(|v| *v < BAR_SIZES).unwrap_or(BAR_SIZE_NORMAL);
         SIZE.store(v, Relaxed);
         SIZE_AT.store(now_ms(), Relaxed);
     }
@@ -982,11 +991,47 @@ pub fn bar_size() -> u8 {
 }
 
 pub fn set_bar_size(v: u8) {
-    SIZE.store(v.min(2), Relaxed);
+    let v = v.min(BAR_SIZES - 1);
+    SIZE.store(v, Relaxed);
     SIZE_AT.store(now_ms(), Relaxed);
     if let Some(f) = size_file() {
         let _ = std::fs::create_dir_all(f.parent().unwrap());
-        let _ = std::fs::write(f, v.min(2).to_string());
+        let _ = std::fs::write(f, v.to_string());
+    }
+}
+
+fn icon_size_file() -> Option<PathBuf> {
+    crate::data_file("bar-icon-size.txt")
+}
+
+/// How many sizes the bar's buttons and icons have.
+pub const ICON_SIZES: u8 = 4;
+/// The default icon size: "Normal", what the bar has always drawn.
+pub const ICON_SIZE_NORMAL: u8 = 0;
+/// The icon sizes from the smallest to the largest, as the settings page lists them: very small, small, big, normal.
+pub const ICON_SIZE_ORDER: [u8; ICON_SIZES as usize] = [3, 2, 1, 0];
+
+static ICON_SIZE: AtomicU8 = AtomicU8::new(ICON_SIZE_NORMAL);
+static ICON_SIZE_AT: AtomicU64 = AtomicU64::new(0);
+
+/// Size class of the bar's icons and the buttons around them (see `ICON_SIZES`): 0 normal (default), 1 big, 2 small, 3 very small.
+/// Re-read once a second.
+pub fn icon_size() -> u8 {
+    if now_ms().saturating_sub(ICON_SIZE_AT.load(Relaxed)) > 1000 {
+        let v = icon_size_file().and_then(|f| std::fs::read_to_string(f).ok()).and_then(|s| s.trim().parse::<u8>().ok()).filter(|v| *v < ICON_SIZES).unwrap_or(ICON_SIZE_NORMAL);
+        ICON_SIZE.store(v, Relaxed);
+        ICON_SIZE_AT.store(now_ms(), Relaxed);
+    }
+    ICON_SIZE.load(Relaxed)
+}
+
+pub fn set_icon_size(v: u8) {
+    let v = v.min(ICON_SIZES - 1);
+    ICON_SIZE.store(v, Relaxed);
+    ICON_SIZE_AT.store(now_ms(), Relaxed);
+    if let Some(f) = icon_size_file() {
+        let _ = std::fs::create_dir_all(f.parent().unwrap());
+        let _ = std::fs::write(f, v.to_string());
     }
 }
 

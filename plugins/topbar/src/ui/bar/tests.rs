@@ -5,6 +5,7 @@ fn view(apps: usize) -> View {
         style: Style::Classic,
         side: Side::Bottom,
         size: 1,
+        icon: 0,
         align_left: false,
         start_left: false,
         screen: (1440.0, 900.0),
@@ -260,6 +261,63 @@ fn shapes() {
     assert_eq!((s.thick, s.inset, s.radius, s.outer(), s.reserve()), (72.0, 10.0, 22.0, 82.0, 82.0));
     let s = shape(Style::Floating, Side::Left, 0);
     assert_eq!((s.thick, s.outer(), s.reserve(), s.vert, s.left), (46.0, 54.0, 54.0, true, true));
+}
+
+#[test]
+fn the_two_thin_sizes_are_thinner_than_every_old_one_and_the_old_sizes_did_not_move() {
+    // by `style::bar_size`: 0 big (the old "Small"), 1 normal, 2 large, 3 small, 4 very small
+    for (style, thick) in [(Style::Classic, [46.0, 54.0, 62.0, 38.0, 32.0]), (Style::Floating, [46.0, 54.0, 62.0, 38.0, 32.0]), (Style::Dock, [56.0, 64.0, 72.0, 48.0, 40.0])] {
+        let got: Vec<f32> = (0..5).map(|n| shape(style, Side::Bottom, n).thick).collect();
+        assert_eq!(got, thick, "{style:?}");
+        assert!(got[3] < got[0] && got[4] < got[3], "{style:?}: small and very small are under the old first size");
+    }
+    // a size outside the list is the last one, not a panic
+    assert_eq!(shape(Style::Classic, Side::Bottom, 9).thick, 32.0);
+    assert_eq!([bar_k(false, 0), bar_k(false, 1), bar_k(false, 2), bar_k(true, 1)], [1.0; 4], "the old sizes draw their buttons as they always did");
+    assert!(bar_k(false, 4) < bar_k(false, 3) && bar_k(false, 3) < 1.0);
+    assert_eq!(icon_k(0), 1.0);
+    assert!(icon_k(3) < icon_k(2) && icon_k(2) < icon_k(1) && icon_k(1) < 1.0);
+}
+
+#[test]
+fn every_size_and_icon_size_keeps_the_buttons_inside_the_bar() {
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+    // SAFETY: COM for WIC on the test thread.
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok() };
+    let mut g = Gfx::new(1.0).expect("the renderer");
+    for style in [Style::Classic, Style::Floating, Style::Dock] {
+        for side in [Side::Bottom, Side::Left] {
+            for size in 3..5u8 {
+                for icon in 0..4u8 {
+                    let sh = shape(style, side, size);
+                    let v = View { style, side, size, icon, battery: Some((80, false)), mon: segs(23, 48), ..view(6) };
+                    let lay = layout(&mut g, &v, &sh, sh.thick, if style == Style::Dock { None } else { Some(1440.0) }, 0.0);
+                    for it in &lay.items {
+                        let across = if sh.vert { it.rect.w } else { it.rect.h };
+                        assert!(across <= sh.thick + 0.01, "{style:?} {side:?} size {size} icon {icon}: {:?} {:?}", it.kind, it.rect);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_smaller_icon_size_makes_the_buttons_smaller_and_the_normal_one_changes_nothing() {
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+    // SAFETY: COM for WIC on the test thread.
+    unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED).ok().ok() };
+    let mut g = Gfx::new(1.0).expect("the renderer");
+    let sh = shape(Style::Classic, Side::Bottom, 1);
+    let widths: Vec<f32> = (0..4u8)
+        .map(|icon| layout(&mut g, &View { icon, ..view(3) }, &sh, sh.thick, Some(1440.0), 0.0).rect_of(1).expect("app 1").w)
+        .collect();
+    assert_eq!(widths[0], 42.0, "normal: the button of the design");
+    assert!(widths[1] < widths[0] && widths[2] < widths[1] && widths[3] < widths[2], "{widths:?}");
+    // the dock's and the old sizes' buttons are not cut down to the bar
+    let dock = shape(Style::Dock, Side::Bottom, 0);
+    let d = layout(&mut g, &View { style: Style::Dock, ..view(3) }, &dock, dock.thick, None, 0.0);
+    assert_eq!(d.rect_of(1).expect("app 1").h, 56.0);
 }
 
 #[test]
