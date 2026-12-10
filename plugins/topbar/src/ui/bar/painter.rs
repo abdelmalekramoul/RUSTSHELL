@@ -91,7 +91,7 @@ pub(super) fn paint(c: &mut Canvas<'_>, lay: &Layout, v: &View, live: &Live, m: 
                     }
                 }
                 Kind::ShowDesk => shd(c, it, bar, v, m, now, look, pal, vert),
-                Kind::App => app(c, &placed(it), &v.apps[it.idx], m, now, pal, dock, vert, left),
+                Kind::App => app(c, &placed(it), &v.apps[it.idx], m, now, pal, dock, vert, left, content_scale(v)),
                 _ => button(c, it, lay, v, live, m, pal, dock, vert),
             }
         }
@@ -114,7 +114,7 @@ pub(super) fn paint(c: &mut Canvas<'_>, lay: &Layout, v: &View, live: &Live, m: 
             c.fill(r, 12.0, pal.bg.alpha(0.96 * lift));
             c.fill(r, 12.0, Rgba::white(0.1 * lift));
             c.ring(r, 12.0, 1.0, pal.line.fade(lift));
-            app(c, &at, &v.apps[it.idx], m, now, pal, dock, vert, left);
+            app(c, &at, &v.apps[it.idx], m, now, pal, dock, vert, left, content_scale(v));
         });
     }
 }
@@ -137,7 +137,7 @@ fn capsule(c: &mut Canvas<'_>, lay: &Layout) {
 /// and its arc (or its last bar) breathes.
 #[allow(clippy::too_many_arguments)]
 fn mon(c: &mut Canvas<'_>, it: &Item, seg: &MonSeg, v: &View, m: &Motion, now: u64, pal: &Palette, vert: bool) {
-    let (r, d) = (it.rect, mon_dim(v.size));
+    let (r, d) = (it.rect, mon_dim(v.size).scaled(icon_k(v.icon)));
     let hot = seg.pct >= MON_HOT;
     let hover = m.val(it.key, BG, now);
     if hot {
@@ -203,7 +203,7 @@ fn mon(c: &mut Canvas<'_>, it: &Item, seg: &MonSeg, v: &View, m: &Motion, now: u
 
 /// A tray icon on a lighter bar (`.ti`): 19 px. A blinking one flickers with a period of a second (whole, 35 % for the middle
 /// half, whole again: `steps(2, jump-none)`) over a soft glow of the accent that breathes with it.
-fn tray2_icon(c: &mut Canvas<'_>, r: Rect, icon: HICON, blink: bool, pal: &Palette, now: u64) {
+fn tray2_icon(c: &mut Canvas<'_>, r: Rect, icon: HICON, blink: bool, pal: &Palette, now: u64, k: f32) {
     let mut op = 1.0;
     if blink {
         c.fill(Rect::new(r.x + 3.0, r.y + 6.0, r.w - 6.0, r.h - 12.0), 9.0, pal.accent.alpha(0.26 * breathe(now, 1000, 0.0)));
@@ -211,7 +211,7 @@ fn tray2_icon(c: &mut Canvas<'_>, r: Rect, icon: HICON, blink: bool, pal: &Palet
             op = 0.35;
         }
     }
-    c.hicon(icon, Rect::new(r.cx() - 9.5, r.cy() - 9.5, 19.0, 19.0), op);
+    c.hicon(icon, Rect::new(r.cx() - 9.5 * k, r.cy() - 9.5 * k, 19.0 * k, 19.0 * k), op);
 }
 
 /// The show-desktop button (`.shd`): a glow from the outer edge (ink 13 %, or the accent's 24 % while "on") and, in the middle, a
@@ -248,6 +248,7 @@ fn shd(c: &mut Canvas<'_>, it: &Item, bar: Rect, v: &View, m: &Motion, now: u64,
 #[allow(clippy::too_many_arguments)]
 fn button(c: &mut Canvas<'_>, it: &Item, lay: &Layout, v: &View, live: &Live, m: &Motion, pal: &Palette, dock: bool, vert: bool) {
     let (now, r) = (live.now, it.rect);
+    let k = content_scale(v);
     let a = m.val(it.key, BG, now);
     let power = it.kind == Kind::Power;
     let hover = if it.kind == Kind::Qs { matches!(live.hot, WIFI_I | VOL_I | BAT_I) } else { live.hot == it.key };
@@ -258,29 +259,29 @@ fn button(c: &mut Canvas<'_>, it: &Item, lay: &Layout, v: &View, live: &Live, m:
     let ink = if power && hover { RED_TEXT } else { pal.text };
     let (cx, cy) = (r.cx(), r.cy());
     match it.kind {
-        Kind::Gear => c.icon(icons::GEAR, (cx, cy), 19.0, 1.8, ink, m.val(it.key, TURN, now)),
-        Kind::Search => c.icon(icons::SEARCH, (cx, cy), 19.0, 1.9, ink, 0.0),
-        Kind::TaskView => c.icon(icons::TASK_VIEW, (cx, cy), 19.0, 1.9, ink, 0.0),
+        Kind::Gear => c.icon(icons::GEAR, (cx, cy), 19.0 * k, 1.8, ink, m.val(it.key, TURN, now)),
+        Kind::Search => c.icon(icons::SEARCH, (cx, cy), 19.0 * k, 1.9, ink, 0.0),
+        Kind::TaskView => c.icon(icons::TASK_VIEW, (cx, cy), 19.0 * k, 1.9, ink, 0.0),
         Kind::Start => {
             let k = {
                 let t = m.val(it.key, SQ, now);
                 if t == 0.0 { 1.0 } else { t }
             };
             c.transformed(cx, cy, k, 0.0, 0.0, |c| {
-                let u = 20.0 / 24.0;
+                let u = 20.0 * k / 24.0;
                 for (x, y) in icons::START_SQUARES {
-                    let (sx, sy) = (cx - 10.0 + x * u, cy - 10.0 + y * u);
+                    let (sx, sy) = (cx - 10.0 * k + x * u, cy - 10.0 * k + y * u);
                     c.fill(Rect::new(sx, sy, icons::START_SQUARE * u, icons::START_SQUARE * u), icons::START_RADIUS * u, pal.accent.accent_text());
                 }
             });
         }
-        Kind::Chevron => c.icon(icons::CHEVRON, (cx, cy), 15.0, 2.2, ink, m.val(it.key, TURN, now)),
+        Kind::Chevron => c.icon(icons::CHEVRON, (cx, cy), 15.0 * k, 2.2, ink, m.val(it.key, TURN, now)),
         Kind::Tray => {
             if let Some(&i) = v.tray.get(it.idx) {
                 if v.tray2 && !v.full {
-                    tray2_icon(c, r, i, v.blink.get(it.idx).copied().unwrap_or(false), pal, now);
+                    tray2_icon(c, r, i, v.blink.get(it.idx).copied().unwrap_or(false), pal, now, k);
                 } else {
-                    c.hicon(i, Rect::new(cx - 9.0, cy - 9.0, 18.0, 18.0), 1.0);
+                    c.hicon(i, Rect::new(cx - 9.0 * k, cy - 9.0 * k, 18.0 * k, 18.0 * k), 1.0);
                 }
             }
         }
@@ -293,8 +294,8 @@ fn button(c: &mut Canvas<'_>, it: &Item, lay: &Layout, v: &View, live: &Live, m:
             });
         }
         Kind::Qs => qs(c, &lay.qs, v, ink),
-        Kind::Restart => c.icon(icons::RESTART, (cx, cy), 18.0, 1.9, ink, 0.0),
-        Kind::Power => c.icon(icons::POWER, (cx, cy), 18.0, 1.9, ink, 0.0),
+        Kind::Restart => c.icon(icons::RESTART, (cx, cy), 18.0 * k, 1.9, ink, 0.0),
+        Kind::Power => c.icon(icons::POWER, (cx, cy), 18.0 * k, 1.9, ink, 0.0),
         Kind::Clock => clock(c, r, v, pal, dock, vert, (m, now)),
         Kind::Rec => rec_button(c, r, v, a, vert, now),
         Kind::App | Kind::ShowDesk | Kind::Mon => {}
@@ -326,44 +327,45 @@ fn qs(c: &mut Canvas<'_>, centres: &[(i32, f32, f32)], v: &View, ink: Rgba) {
     let at = |k: usize| centres.get(k).map(|q| (q.1, q.2));
     let (Some(w), Some(vol)) = (at(0), at(1)) else { return };
     let bat = at(2);
+    let q = 18.0 * content_scale(v);
     // network
     let dim = ink.alpha(0.35);
     match v.net {
         Net::Wifi(q) | Net::NoInternet(q) => {
             let lit = if q >= 67 { 3 } else if q >= 34 { 2 } else { 1 };
             for (i, d) in [icons::WIFI_ARC_1, icons::WIFI_ARC_2, icons::WIFI_ARC_3].into_iter().enumerate() {
-                c.icon(d, w, 18.0, 1.9, if i < lit { ink } else { dim }, 0.0);
+                c.icon(d, w, q, 1.9, if i < lit { ink } else { dim }, 0.0);
             }
-            c.icon(icons::WIFI_DOT, w, 18.0, 1.9, ink, 0.0);
+            c.icon(icons::WIFI_DOT, w, q, 1.9, ink, 0.0);
             if matches!(v.net, Net::NoInternet(_)) {
-                c.icon(icons::WIFI_WARN, w, 18.0, 1.9, WARN, 0.0);
+                c.icon(icons::WIFI_WARN, w, q, 1.9, WARN, 0.0);
             }
         }
-        Net::Cable => c.icon(icons::CABLE, w, 18.0, 1.9, ink, 0.0),
+        Net::Cable => c.icon(icons::CABLE, w, q, 1.9, ink, 0.0),
         Net::Offline => {
             for d in [icons::WIFI_ARC_1, icons::WIFI_ARC_2, icons::WIFI_ARC_3] {
-                c.icon(d, w, 18.0, 1.9, dim, 0.0);
+                c.icon(d, w, q, 1.9, dim, 0.0);
             }
-            c.icon(icons::WIFI_OFF, w, 18.0, 1.9, ink, 0.0);
+            c.icon(icons::WIFI_OFF, w, q, 1.9, ink, 0.0);
         }
     }
     // volume
     let (level, muted) = v.vol;
     let tone = if muted { BAD } else { ink };
-    c.icon(icons::SPEAKER, vol, 18.0, 1.9, tone, 0.0);
+    c.icon(icons::SPEAKER, vol, q, 1.9, tone, 0.0);
     if muted || level == 0 {
-        c.icon(icons::VOLUME_MUTED, vol, 18.0, 1.9, tone, 0.0);
+        c.icon(icons::VOLUME_MUTED, vol, q, 1.9, tone, 0.0);
     } else {
-        c.icon(icons::VOLUME_1, vol, 18.0, 1.9, ink, 0.0);
+        c.icon(icons::VOLUME_1, vol, q, 1.9, ink, 0.0);
         if level >= 34 {
-            c.icon(icons::VOLUME_2, vol, 18.0, 1.9, ink, 0.0);
+            c.icon(icons::VOLUME_2, vol, q, 1.9, ink, 0.0);
         }
     }
     // battery: the outline, then the charge inside it (24-grid x 4.3..15.7, y 9.75..14.25 at 18/24 scale)
     if let (Some((pct, ac)), Some(b)) = (v.battery, bat) {
         let col = if ac { GOOD } else if pct <= 15 { BAD } else { ink };
-        c.icon(icons::BATTERY, b, 18.0, 1.9, col, 0.0);
-        let k = 18.0 / 24.0;
+        c.icon(icons::BATTERY, b, q, 1.9, col, 0.0);
+        let k = q / 24.0;
         let fw = (11.4 * k * pct.clamp(0, 100) as f32 / 100.0).max(1.0);
         c.fill(Rect::new(b.0 + (4.3 - 12.0) * k, b.1 + (9.75 - 12.0) * k, fw, 4.5 * k), 0.8, col);
     }
@@ -389,7 +391,7 @@ fn clock(c: &mut Canvas<'_>, r: Rect, v: &View, pal: &Palette, dock: bool, vert:
         c.text(&v.time, Rect::new(inner.x, top, inner.w, 15.6), FONT_TIME, pal.text, Align::End);
         c.text(&v.date, Rect::new(inner.x, top + 16.6, inner.w, 14.4), FONT_DATE, pal.dim, Align::End);
     }
-    badge(c, Rect::new(r.x + r.w - 8.0 - 18.0, r.y + 13.0, 18.0, 18.0), v, pal, m.val(CLOCK, BADGE, now));
+    badge(c, Rect::new(r.x + r.w - 8.0 - 18.0, r.cy() - 9.0, 18.0, 18.0), v, pal, m.val(CLOCK, BADGE, now));
 }
 
 /// The count of unread notifications (`.ncbadge`: the accent, 11 px bold, `badgeIn` pops it in), or the moon of Do not disturb.
@@ -413,7 +415,7 @@ fn badge(c: &mut Canvas<'_>, at: Rect, v: &View, pal: &Palette, t: f32) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn app(c: &mut Canvas<'_>, it: &Item, a: &AppView, m: &Motion, now: u64, pal: &Palette, dock: bool, vert: bool, left: bool) {
+fn app(c: &mut Canvas<'_>, it: &Item, a: &AppView, m: &Motion, now: u64, pal: &Palette, dock: bool, vert: bool, left: bool, k: f32) {
     let r = it.rect;
     let bg = m.val(it.key, BG, now);
     if bg > 0.0 {
@@ -436,8 +438,8 @@ fn app(c: &mut Canvas<'_>, it: &Item, a: &AppView, m: &Motion, now: u64, pal: &P
         c.fill(p, 12.0 * pk, Rgba::white(if vert { 0.09 } else { 0.1 } * plate));
     }
     // the icon: 30 px (dock 40), centred above the indicator strip
-    let size = if dock { 40.0 } else { 30.0 };
-    let pad_b = if vert { 0.0 } else if dock { 6.0 } else { 4.0 };
+    let size = (if dock { 40.0 } else { 30.0 }) * k;
+    let pad_b = (if vert { 0.0 } else if dock { 6.0 } else { 4.0 }) * k.sqrt();
     let (cx, cy) = (r.cx(), r.y + (r.h - pad_b) / 2.0);
     let (ty, zoom, drop) = (m.val(it.key, LIFT, now), m.val(it.key, ZOOM, now), m.val(it.key, DROP, now));
     let zoom = if zoom == 0.0 { 1.0 } else { zoom };

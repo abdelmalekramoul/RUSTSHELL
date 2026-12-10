@@ -465,10 +465,10 @@ pub(crate) fn switch(c: &mut Canvas<'_>, f: &mut Frame<'_>, key: i32, (x, y): (f
 }
 
 fn draw_preview(c: &mut Canvas<'_>, f: &mut Frame<'_>, r: Rect, d: &Dc<'_>) {
-    let (side, st, size) = (style::side(), style::style(), style::bar_size().min(2));
+    let (side, st, size) = (style::side(), style::style(), style::bar_size().min(style::BAR_SIZES - 1));
     let classic = st == Style::Classic;
     let pill = st == Style::Dock;
-    let thick = [9.0, 11.0, 13.0][usize::from(size)];
+    let thick = [9.0, 11.0, 13.0, 7.5, 6.0][usize::from(size)];
     let (w, h) = (r.w, r.h);
     let edge = if classic { 0.0 } else { 6.0 };
     // the box of the bar inside the preview, as the mockup's left/right/top/bottom

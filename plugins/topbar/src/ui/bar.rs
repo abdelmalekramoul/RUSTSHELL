@@ -66,13 +66,40 @@ pub struct Shape {
 
 #[must_use]
 pub fn shape(style: Style, side: Side, size: u8) -> Shape {
-    let s = usize::from(size).min(2);
+    // by `style::bar_size`: big (what "Small" used to be), normal, large, then the two sizes under the old ones: small, very small
+    let s = usize::from(size).min(4);
     let (thick, inset, radius) = match style {
-        Style::Classic => ([46.0, 54.0, 62.0][s], 0.0, 0.0),
-        Style::Floating => ([46.0, 54.0, 62.0][s], 8.0, 16.0),
-        Style::Dock => ([56.0, 64.0, 72.0][s], 10.0, 22.0),
+        Style::Classic => ([46.0, 54.0, 62.0, 38.0, 32.0][s], 0.0, 0.0),
+        Style::Floating => ([46.0, 54.0, 62.0, 38.0, 32.0][s], 8.0, 16.0),
+        Style::Dock => ([56.0, 64.0, 72.0, 48.0, 40.0][s], 10.0, 22.0),
     };
-    Shape { thick, inset, radius, dock: style == Style::Dock, vert: side != Side::Bottom, left: side == Side::Left }
+    // a thin bar is never rounder than a pill
+    Shape { thick, inset, radius: radius.min(thick / 2.0), dock: style == Style::Dock, vert: side != Side::Bottom, left: side == Side::Left }
+}
+
+/// How much of the sizes the buttons, icons and the capsule were drawn at a bar keeps: all of them while the bar is at least as thick
+/// as the smallest of the old sizes (46 px, the dock's 56), and what is left of it on the two new, thinner ones.
+#[must_use]
+pub fn bar_k(dock: bool, size: u8) -> f32 {
+    match (size, dock) {
+        (3, false) => 38.0 / 46.0,
+        (4, false) => 32.0 / 46.0,
+        (3, true) => 48.0 / 56.0,
+        (4, true) => 40.0 / 56.0,
+        _ => 1.0,
+    }
+}
+
+/// How much the icon size setting (`style::icon_size`: 0 normal, 1 big, 2 small, 3 very small) scales the buttons and their icons.
+#[must_use]
+pub fn icon_k(level: u8) -> f32 {
+    [1.0, 0.88, 0.75, 0.62][usize::from(level).min(3)]
+}
+
+/// What the buttons, their icons and the load capsule of a bar are scaled by: the thin bars' and the icon size's.
+#[must_use]
+pub fn content_scale(v: &View) -> f32 {
+    bar_k(v.style == Style::Dock, v.size) * icon_k(v.icon)
 }
 
 impl Shape {
@@ -142,11 +169,31 @@ pub const fn mon_dim(size: u8) -> MonDim {
     match size {
         0 => MonDim { h: 32.0, ring: 18.0, graph: (32.0, 17.0), text: 28.0, num: 11.5, label: 9.0, gap: 7.0 },
         1 => MonDim { h: 36.0, ring: 22.0, graph: (38.0, 20.0), text: 31.0, num: 12.5, label: 9.5, gap: 8.0 },
-        _ => MonDim { h: 42.0, ring: 26.0, graph: (46.0, 24.0), text: 36.0, num: 14.5, label: 10.5, gap: 10.0 },
+        2 => MonDim { h: 42.0, ring: 26.0, graph: (46.0, 24.0), text: 36.0, num: 14.5, label: 10.5, gap: 10.0 },
+        // the thinner bars: the capsule of the first size, smaller, its type not below what can still be read
+        3 => MonDim { h: 26.0, ring: 15.0, graph: (26.0, 14.0), text: 23.0, num: 10.5, label: 8.0, gap: 6.0 },
+        _ => MonDim { h: 22.0, ring: 12.5, graph: (22.0, 12.0), text: 20.0, num: 9.0, label: 7.5, gap: 5.0 },
     }
 }
 
 impl MonDim {
+    /// The capsule for the icon size setting: every measure by `k`, the type no smaller than it stays readable.
+    #[must_use]
+    pub fn scaled(self, k: f32) -> MonDim {
+        if k >= 1.0 {
+            return self;
+        }
+        MonDim {
+            h: self.h * k,
+            ring: self.ring * k,
+            graph: (self.graph.0 * k, self.graph.1 * k),
+            text: self.text * k,
+            num: (self.num * k).max(9.0),
+            label: (self.label * k).max(7.5),
+            gap: self.gap * k,
+        }
+    }
+
     /// The two lines of the text column (`line-height: 1.1`, 1 px apart).
     #[must_use]
     pub fn text_h(&self) -> f32 {
@@ -182,6 +229,8 @@ pub struct View {
     pub style: Style,
     pub side: Side,
     pub size: u8,
+    /// The icon size (`style::icon_size`): how small the buttons and their icons are drawn.
+    pub icon: u8,
     pub align_left: bool,
     /// Start stands at the far end of the bar, before the gear, instead of among the app buttons (#181).
     pub start_left: bool,
@@ -355,11 +404,16 @@ fn mid_head(v: &View, dock: bool) -> usize {
 /// The three groups of the bar (settings, centre, right), as flex boxes along its length.
 fn groups(g: &mut Gfx, v: &View, sh: &Shape, app_main: Option<f32>, clock_extra: f32) -> [Vec<Cell>; 3] {
     let (vert, dock) = (sh.vert, sh.dock);
+    let k = content_scale(v);
     let bw = sh.thick - 8.0; // a vertical bar's buttons are the bar less 4 px each side
-    let app_w = if dock { 52.0 } else { 42.0 };
+    let app_w = (if dock { 52.0 } else { 42.0 }) * k;
+    // a scaled-down bar keeps its buttons inside it (the old sizes drew them as they always were: a dock's 56 px buttons are
+    // taller than its first size's 56 px bar less 4)
+    let thin = k < 1.0;
+    let cap = |h: f32| if thin { (h * k).min(sh.thick - 4.0) } else { h };
     // (main, cross) of a button in a horizontal bar; vertical bars swap to (cross, main) below
     let b = |kind, key, idx, w: f32, h: f32, vh: f32| {
-        if vert { Cell::btn(kind, key, idx, vh, bw) } else { Cell::btn(kind, key, idx, w, h) }
+        if vert { Cell::btn(kind, key, idx, vh * k, bw) } else { Cell::btn(kind, key, idx, w * k, cap(h)) }
     };
     let mut left = Vec::new();
     if start_left(v, dock) {
@@ -380,9 +434,9 @@ fn groups(g: &mut Gfx, v: &View, sh: &Shape, app_main: Option<f32>, clock_extra:
     for i in 0..v.apps.len() {
         let key = i as i32 + 1;
         mid.push(if vert {
-            Cell::btn(Kind::App, key, i, app_main.unwrap_or(if dock { 44.0 } else { 38.0 }), if dock { app_w } else { bw })
+            Cell::btn(Kind::App, key, i, app_main.unwrap_or((if dock { 44.0 } else { 38.0 }) * k), if dock && thin { app_w.min(bw) } else if dock { app_w } else { bw })
         } else {
-            Cell::btn(Kind::App, key, i, app_main.unwrap_or(app_w), if dock { 56.0 } else { 42.0 })
+            Cell::btn(Kind::App, key, i, app_main.unwrap_or(app_w), cap(if dock { 56.0 } else { 42.0 }))
         });
     }
 
@@ -400,9 +454,9 @@ fn groups(g: &mut Gfx, v: &View, sh: &Shape, app_main: Option<f32>, clock_extra:
     let mut right = Vec::new();
     if !v.mon.is_empty() {
         // `.monwrap`: 2 px of padding around the segments, 5 px between them (the group's own gap is part of both)
-        let (d, gap) = (mon_dim(v.size), if dock { 0.0 } else { 2.0 });
+        let (d, gap) = (mon_dim(v.size).scaled(icon_k(v.icon)), if dock { 0.0 } else { 2.0 });
         for (i, seg) in v.mon.iter().enumerate() {
-            let mut cell = if vert { Cell::btn(Kind::Mon, seg.key, i, d.seg_h(), bw - 4.0) } else { Cell::btn(Kind::Mon, seg.key, i, d.seg_w(v.mon_graph), d.h - 4.0) };
+            let mut cell = if vert { Cell::btn(Kind::Mon, seg.key, i, d.seg_h(), bw - 4.0) } else { Cell::btn(Kind::Mon, seg.key, i, d.seg_w(v.mon_graph), if thin { (d.h - 4.0).min(sh.thick - 4.0) } else { d.h - 4.0 }) };
             cell.mb = if i == 0 { 2.0 } else { 5.0 - gap };
             cell.ma = if i + 1 == v.mon.len() { 2.0 } else { 0.0 };
             right.push(cell);
@@ -434,7 +488,7 @@ fn groups(g: &mut Gfx, v: &View, sh: &Shape, app_main: Option<f32>, clock_extra:
     if let Some(t) = v.rec.as_ref().filter(|_| v.full) {
         // `recbar`: 30 high, `padding: 0 10px 0 9px`, an 8 px dot, 7 px gap, 6 px before the clock
         let w = 9.0 + 8.0 + 7.0 + g.measure(t, FONT_REC) + 10.0;
-        let mut cell = if vert { Cell::btn(Kind::Rec, REC_I, 0, 30.0, bw) } else { Cell::btn(Kind::Rec, REC_I, 0, w, 30.0) };
+        let mut cell = if vert { Cell::btn(Kind::Rec, REC_I, 0, 30.0, bw) } else { Cell::btn(Kind::Rec, REC_I, 0, w, if thin { 30.0f32.min(sh.thick - 4.0) } else { 30.0 }) };
         cell.ma = 6.0;
         right.push(cell);
     }
@@ -443,7 +497,9 @@ fn groups(g: &mut Gfx, v: &View, sh: &Shape, app_main: Option<f32>, clock_extra:
     } else {
         (g.measure(&v.time, FONT_TIME).max(g.measure(&v.date, FONT_DATE)) + 20.0 + clock_extra, 44.0)
     };
-    right.push(b(Kind::Clock, CLOCK, 0, clock_w, clock_h, 16.0 + 2.0 * 16.0));
+    // the clock's text keeps its size, so the button is only as thin as the two lines of text allow (and never thicker than the bar)
+    let clock_h = if thin { clock_h.min(sh.thick - 2.0) } else { clock_h };
+    right.push(if vert { Cell::btn(Kind::Clock, CLOCK, 0, 16.0 + 2.0 * 16.0, bw) } else { Cell::btn(Kind::Clock, CLOCK, 0, clock_w, clock_h) });
     // the show-desktop button (`.shd`): the bar's whole height and 20 wide, `margin: 0 -10px 0 2px` so that it reaches into the
     // bar's end padding; a vertical bar's is the bar's whole width and 18 high at the bottom, `margin: 4px 0 -2px`
     let mut shd = if vert { Cell::btn(Kind::ShowDesk, SHOWDESK, 0, 18.0, sh.thick) } else { Cell::btn(Kind::ShowDesk, SHOWDESK, 0, 20.0, sh.thick) };
@@ -534,11 +590,12 @@ pub fn layout(g: &mut Gfx, v: &View, sh: &Shape, thick: f32, bar_len: Option<f32
     if let Some(q) = lay.items.iter().find(|i| i.kind == Kind::Qs).copied() {
         let n = 2 + usize::from(v.battery.is_some());
         for (k, key) in [WIFI_I, VOL_I, BAT_I].into_iter().take(n).enumerate() {
-            let step = 18.0 + if vert { 8.0 } else { 12.0 };
+            let sc = content_scale(v);
+            let step = (18.0 + if vert { 8.0 } else { 12.0 }) * sc;
             let (cx, cy) = if vert {
-                (q.rect.cx(), q.rect.y + 8.0 + 9.0 + step * k as f32)
+                (q.rect.cx(), q.rect.y + (8.0 + 9.0) * sc + step * k as f32)
             } else {
-                (q.rect.x + 12.0 + 9.0 + step * k as f32, q.rect.cy())
+                (q.rect.x + (12.0 + 9.0) * sc + step * k as f32, q.rect.cy())
             };
             lay.qs.push((key, cx, cy));
         }
