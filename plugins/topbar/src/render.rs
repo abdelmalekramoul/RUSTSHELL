@@ -169,6 +169,7 @@ pub(crate) fn blend(dst: &mut [u32], (dw, dh): (i32, i32), src: &[u32], sw: i32,
 pub(crate) unsafe fn render(args: &[String]) {
     let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
     let (mut style, mut side, mut size) = (Style::Classic, Side::Bottom, 1u8);
+    let mut icon_size = 0u8; // `isize=0..3`: the bar's icon size
     let (mut hover, mut press, mut open, mut scale, mut op) = (NONE, NONE, "", 1.0f32, 0.85f32);
     let (mut battery, mut tray, mut n_apps) = (false, 0usize, 8usize);
     let (mut unread, mut dnd) = (0usize, false);
@@ -183,6 +184,7 @@ pub(crate) unsafe fn render(args: &[String]) {
     for a in &args[1..] {
         match a.split_once('=') {
             Some(("desk", v)) => desk = v.parse::<usize>().ok().and_then(|n| n.checked_sub(1)),
+            Some(("isize", v)) => icon_size = v.parse().unwrap_or(0),
             Some(("hover", v)) => hover = key_of(v),
             Some(("press", v)) => press = key_of(v),
             Some(("open", v)) => open = Box::leak(v.to_string().into_boxed_str()),
@@ -208,7 +210,7 @@ pub(crate) unsafe fn render(args: &[String]) {
                 "second" => second = true,
                 "same" => same = true,
                 "battery" => battery = true,
-                "0" | "1" | "2" => size = a.parse().unwrap_or(1),
+                "0" | "1" | "2" | "3" | "4" => size = a.parse().unwrap_or(1),
                 "bottom" | "left" | "right" => side = Side::parse(a),
                 "light" | "dark" => {} // the mode: set once in main
                 s => style = Style::parse(s),
@@ -239,6 +241,7 @@ pub(crate) unsafe fn render(args: &[String]) {
         style,
         side,
         size,
+        icon: icon_size,
         align_left: args.iter().any(|a| a == "alignl"),
         start_left: args.iter().any(|a| a == "startl"),
         screen,

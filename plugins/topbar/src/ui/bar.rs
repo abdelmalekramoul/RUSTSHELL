@@ -68,7 +68,7 @@ pub struct Shape {
 pub fn shape(style: Style, side: Side, size: u8) -> Shape {
     // by `style::bar_size`: big (what "Small" used to be), normal, large, then the two sizes under the old ones: small, very small
     let s = usize::from(size).min(4);
-    let (thick, inset, radius) = match style {
+    let (thick, inset, radius): (f32, f32, f32) = match style {
         Style::Classic => ([46.0, 54.0, 62.0, 38.0, 32.0][s], 0.0, 0.0),
         Style::Floating => ([46.0, 54.0, 62.0, 38.0, 32.0][s], 8.0, 16.0),
         Style::Dock => ([56.0, 64.0, 72.0, 48.0, 40.0][s], 10.0, 22.0),
@@ -492,7 +492,7 @@ fn groups(g: &mut Gfx, v: &View, sh: &Shape, app_main: Option<f32>, clock_extra:
         cell.ma = 6.0;
         right.push(cell);
     }
-    let (clock_w, clock_h) = if dock {
+    let (clock_w, clock_h): (f32, f32) = if dock {
         (g.measure(&v.time, FONT_TIME_DOCK) + 20.0 + clock_extra, 44.0)
     } else {
         (g.measure(&v.time, FONT_TIME).max(g.measure(&v.date, FONT_DATE)) + 20.0 + clock_extra, 44.0)

@@ -248,7 +248,7 @@ fn shd(c: &mut Canvas<'_>, it: &Item, bar: Rect, v: &View, m: &Motion, now: u64,
 #[allow(clippy::too_many_arguments)]
 fn button(c: &mut Canvas<'_>, it: &Item, lay: &Layout, v: &View, live: &Live, m: &Motion, pal: &Palette, dock: bool, vert: bool) {
     let (now, r) = (live.now, it.rect);
-    let k = content_scale(v);
+    let cs = content_scale(v);
     let a = m.val(it.key, BG, now);
     let power = it.kind == Kind::Power;
     let hover = if it.kind == Kind::Qs { matches!(live.hot, WIFI_I | VOL_I | BAT_I) } else { live.hot == it.key };
@@ -259,29 +259,29 @@ fn button(c: &mut Canvas<'_>, it: &Item, lay: &Layout, v: &View, live: &Live, m:
     let ink = if power && hover { RED_TEXT } else { pal.text };
     let (cx, cy) = (r.cx(), r.cy());
     match it.kind {
-        Kind::Gear => c.icon(icons::GEAR, (cx, cy), 19.0 * k, 1.8, ink, m.val(it.key, TURN, now)),
-        Kind::Search => c.icon(icons::SEARCH, (cx, cy), 19.0 * k, 1.9, ink, 0.0),
-        Kind::TaskView => c.icon(icons::TASK_VIEW, (cx, cy), 19.0 * k, 1.9, ink, 0.0),
+        Kind::Gear => c.icon(icons::GEAR, (cx, cy), 19.0 * cs, 1.8, ink, m.val(it.key, TURN, now)),
+        Kind::Search => c.icon(icons::SEARCH, (cx, cy), 19.0 * cs, 1.9, ink, 0.0),
+        Kind::TaskView => c.icon(icons::TASK_VIEW, (cx, cy), 19.0 * cs, 1.9, ink, 0.0),
         Kind::Start => {
             let k = {
                 let t = m.val(it.key, SQ, now);
                 if t == 0.0 { 1.0 } else { t }
             };
             c.transformed(cx, cy, k, 0.0, 0.0, |c| {
-                let u = 20.0 * k / 24.0;
+                let u = 20.0 * cs / 24.0;
                 for (x, y) in icons::START_SQUARES {
-                    let (sx, sy) = (cx - 10.0 * k + x * u, cy - 10.0 * k + y * u);
+                    let (sx, sy) = (cx - 10.0 * cs + x * u, cy - 10.0 * cs + y * u);
                     c.fill(Rect::new(sx, sy, icons::START_SQUARE * u, icons::START_SQUARE * u), icons::START_RADIUS * u, pal.accent.accent_text());
                 }
             });
         }
-        Kind::Chevron => c.icon(icons::CHEVRON, (cx, cy), 15.0 * k, 2.2, ink, m.val(it.key, TURN, now)),
+        Kind::Chevron => c.icon(icons::CHEVRON, (cx, cy), 15.0 * cs, 2.2, ink, m.val(it.key, TURN, now)),
         Kind::Tray => {
             if let Some(&i) = v.tray.get(it.idx) {
                 if v.tray2 && !v.full {
-                    tray2_icon(c, r, i, v.blink.get(it.idx).copied().unwrap_or(false), pal, now, k);
+                    tray2_icon(c, r, i, v.blink.get(it.idx).copied().unwrap_or(false), pal, now, cs);
                 } else {
-                    c.hicon(i, Rect::new(cx - 9.0 * k, cy - 9.0 * k, 18.0 * k, 18.0 * k), 1.0);
+                    c.hicon(i, Rect::new(cx - 9.0 * cs, cy - 9.0 * cs, 18.0 * cs, 18.0 * cs), 1.0);
                 }
             }
         }
@@ -294,8 +294,8 @@ fn button(c: &mut Canvas<'_>, it: &Item, lay: &Layout, v: &View, live: &Live, m:
             });
         }
         Kind::Qs => qs(c, &lay.qs, v, ink),
-        Kind::Restart => c.icon(icons::RESTART, (cx, cy), 18.0 * k, 1.9, ink, 0.0),
-        Kind::Power => c.icon(icons::POWER, (cx, cy), 18.0 * k, 1.9, ink, 0.0),
+        Kind::Restart => c.icon(icons::RESTART, (cx, cy), 18.0 * cs, 1.9, ink, 0.0),
+        Kind::Power => c.icon(icons::POWER, (cx, cy), 18.0 * cs, 1.9, ink, 0.0),
         Kind::Clock => clock(c, r, v, pal, dock, vert, (m, now)),
         Kind::Rec => rec_button(c, r, v, a, vert, now),
         Kind::App | Kind::ShowDesk | Kind::Mon => {}
@@ -327,45 +327,45 @@ fn qs(c: &mut Canvas<'_>, centres: &[(i32, f32, f32)], v: &View, ink: Rgba) {
     let at = |k: usize| centres.get(k).map(|q| (q.1, q.2));
     let (Some(w), Some(vol)) = (at(0), at(1)) else { return };
     let bat = at(2);
-    let q = 18.0 * content_scale(v);
+    let isz = 18.0 * content_scale(v);
     // network
     let dim = ink.alpha(0.35);
     match v.net {
         Net::Wifi(q) | Net::NoInternet(q) => {
             let lit = if q >= 67 { 3 } else if q >= 34 { 2 } else { 1 };
             for (i, d) in [icons::WIFI_ARC_1, icons::WIFI_ARC_2, icons::WIFI_ARC_3].into_iter().enumerate() {
-                c.icon(d, w, q, 1.9, if i < lit { ink } else { dim }, 0.0);
+                c.icon(d, w, isz, 1.9, if i < lit { ink } else { dim }, 0.0);
             }
-            c.icon(icons::WIFI_DOT, w, q, 1.9, ink, 0.0);
+            c.icon(icons::WIFI_DOT, w, isz, 1.9, ink, 0.0);
             if matches!(v.net, Net::NoInternet(_)) {
-                c.icon(icons::WIFI_WARN, w, q, 1.9, WARN, 0.0);
+                c.icon(icons::WIFI_WARN, w, isz, 1.9, WARN, 0.0);
             }
         }
-        Net::Cable => c.icon(icons::CABLE, w, q, 1.9, ink, 0.0),
+        Net::Cable => c.icon(icons::CABLE, w, isz, 1.9, ink, 0.0),
         Net::Offline => {
             for d in [icons::WIFI_ARC_1, icons::WIFI_ARC_2, icons::WIFI_ARC_3] {
-                c.icon(d, w, q, 1.9, dim, 0.0);
+                c.icon(d, w, isz, 1.9, dim, 0.0);
             }
-            c.icon(icons::WIFI_OFF, w, q, 1.9, ink, 0.0);
+            c.icon(icons::WIFI_OFF, w, isz, 1.9, ink, 0.0);
         }
     }
     // volume
     let (level, muted) = v.vol;
     let tone = if muted { BAD } else { ink };
-    c.icon(icons::SPEAKER, vol, q, 1.9, tone, 0.0);
+    c.icon(icons::SPEAKER, vol, isz, 1.9, tone, 0.0);
     if muted || level == 0 {
-        c.icon(icons::VOLUME_MUTED, vol, q, 1.9, tone, 0.0);
+        c.icon(icons::VOLUME_MUTED, vol, isz, 1.9, tone, 0.0);
     } else {
-        c.icon(icons::VOLUME_1, vol, q, 1.9, ink, 0.0);
+        c.icon(icons::VOLUME_1, vol, isz, 1.9, ink, 0.0);
         if level >= 34 {
-            c.icon(icons::VOLUME_2, vol, q, 1.9, ink, 0.0);
+            c.icon(icons::VOLUME_2, vol, isz, 1.9, ink, 0.0);
         }
     }
     // battery: the outline, then the charge inside it (24-grid x 4.3..15.7, y 9.75..14.25 at 18/24 scale)
     if let (Some((pct, ac)), Some(b)) = (v.battery, bat) {
         let col = if ac { GOOD } else if pct <= 15 { BAD } else { ink };
-        c.icon(icons::BATTERY, b, q, 1.9, col, 0.0);
-        let k = q / 24.0;
+        c.icon(icons::BATTERY, b, isz, 1.9, col, 0.0);
+        let k = isz / 24.0;
         let fw = (11.4 * k * pct.clamp(0, 100) as f32 / 100.0).max(1.0);
         c.fill(Rect::new(b.0 + (4.3 - 12.0) * k, b.1 + (9.75 - 12.0) * k, fw, 4.5 * k), 0.8, col);
     }
