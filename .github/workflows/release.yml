@@ -1,7 +1,8 @@
 # Builds WinRust.exe on Windows and publishes it as a GitHub release.
 #
 #   git tag v0.8.3 && git push origin v0.8.3     -> builds and publishes the release v0.8.3
-#   Actions -> release -> Run workflow           -> builds only; the exe is kept as a run artifact (no release)
+#   Actions -> release -> Run workflow           -> builds and publishes the release for the version in Cargo.toml, creating
+#                                                   the tag itself (untick "publish" to build only; the exe is a run artifact)
 #
 # The tag must match the version in Cargo.toml (the installer shows CARGO_PKG_VERSION and compares it with the latest release).
 #
@@ -13,6 +14,11 @@ on:
   push:
     tags: ["v[0-9]+.[0-9]+.[0-9]+"]
   workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish a GitHub release (creates the tag vX.Y.Z from Cargo.toml)"
+        type: boolean
+        default: true
 
 permissions:
   contents: write
@@ -48,6 +54,7 @@ jobs:
         run: cargo test --workspace -- --skip the_frame_clock_repeats_bridges_slow_passes_and_stops
 
       - name: Collect the release files
+        id: collect
         shell: pwsh
         run: |
           New-Item -ItemType Directory dist | Out-Null
@@ -56,6 +63,7 @@ jobs:
           [IO.File]::WriteAllText("$PWD\dist\WinRust.exe.sha256", "$sha  WinRust.exe`n")
           $ver = '${{ github.ref_name }}'
           if (-not $ver.StartsWith('v')) { $ver = 'v' + ((Select-String -Path Cargo.toml -Pattern '^version = "([^"]*)"' | Select-Object -First 1).Matches[0].Groups[1].Value) }
+          "tag=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
           [IO.File]::WriteAllText("$PWD\dist\manifest.txt", "winrust-manifest 1`nversion $ver`n$sha WinRust.exe`n", (New-Object Text.UTF8Encoding $false))
 
       - name: Sign the manifest for the auto-updater (only with the WINRUST_SIGNING_KEY secret)
@@ -84,11 +92,13 @@ jobs:
           path: dist/*
 
       - name: Publish the release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: startsWith(github.ref, 'refs/tags/v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          $tag = '${{ steps.collect.outputs.tag }}'
           $files = @(Get-ChildItem dist | ForEach-Object FullName)
-          gh release create '${{ github.ref_name }}' @files --repo '${{ github.repository }}' --title "WinRust:RE ${{ github.ref_name }}" --generate-notes
+          # a tag that does not exist yet is created at this commit
+          gh release create $tag @files --repo '${{ github.repository }}' --target '${{ github.sha }}' --title "WinRust:RE $tag" --generate-notes
           if ($LASTEXITCODE) { throw 'gh release create failed' }
